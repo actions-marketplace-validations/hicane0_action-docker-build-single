@@ -1,6 +1,10 @@
 name: 'Docker Build Single'
 description: '专为单容器CI/CD设计：使用docker compose构建和启动容器，执行健康检查，清理悬空镜像并输出构建耗时。'
 
+branding:
+  icon: 'package'
+  color: 'blue'
+
 inputs:
   health-check-delay:
     description: '执行健康检查前等待的秒数'
