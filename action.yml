@@ -1,0 +1,69 @@
+name: 'Docker Build Single'
+description: '专为单容器CI/CD设计：使用docker compose构建和启动容器，执行健康检查，清理悬空镜像并输出构建耗时。'
+
+inputs:
+  health-check-delay:
+    description: '执行健康检查前等待的秒数'
+    required: false
+    default: '10'
+
+
+outputs:
+  duration:
+    description: '构建和健康检查的总耗时'
+    value: ${{ steps.calculate_duration_step.outputs.duration }}
+
+
+runs:
+  using: "composite"
+  steps:
+    - name: Record start time
+      id: record_start_time_step
+      shell: bash
+      run: echo "START_TIME=$(date +%s)" >> $GITHUB_ENV
+
+    - name: Build and run image
+      id: build_step
+      shell: bash
+      run: docker compose up -d --build
+
+    - name: Health check
+      id: health_check_step
+      if: steps.build_step.outcome == 'success'
+      shell: bash
+      run: |
+        echo "🕒 等待 ${{ inputs.health-check-delay }} 秒 检查容器状态..."
+        sleep ${{ inputs.health-check-delay }}
+        
+        container_id=$(docker ps -lq)
+        status=$(docker inspect -f "{{.State.Status}}" $container_id)
+        if [ "$status" != "running" ]; then
+          docker logs $container_id
+          exit 1
+        else
+          echo "👌 容器运行正常"
+        fi
+
+    - name: Clean up dangling images
+      if: always()
+      shell: bash
+      run: docker image prune -f
+
+    - name: Calculate build duration
+      id: calculate_duration_step
+      shell: bash
+      if: always()
+      run: |
+        start_time=${START_TIME:-$(date +%s)}
+        end_time=$(date +%s)
+        duration=$((end_time - start_time))
+        
+        if [ $duration -lt 60 ]; then
+          duration_str="${duration} sec"
+        else
+          duration_min=$((duration / 60))
+          duration_sec=$((duration % 60))
+          duration_str="${duration_min} min ${duration_sec} sec"
+        fi
+        
+        echo "duration=$duration_str" >> $GITHUB_OUTPUT
